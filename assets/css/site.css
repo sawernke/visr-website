@@ -91,7 +91,6 @@ a:hover { color: var(--gold-deep); }
   padding-inline: var(--s5); }
 section { padding-block: var(--s7); }
 section + section { border-top: 1px solid var(--rule); }
-.rule { border: 0; border-top: 1px solid var(--rule); margin-block: var(--s7); }
 
 /* The reset zeroes every heading margin, so a heading sat flush on top of
    whatever followed it. These give each one air below. Adjacent sibling
@@ -165,16 +164,6 @@ section > * + h3 { margin-top: var(--s5); }
 /* ---- Image band (full-width band for non-hero letterbox images) ---- */
 .img-band { width: 100%; }
 
-/* ---- Portrait photo (caps tall images so they don't dominate the page;
-   landscape/letterbox images should use .img-band instead) ---- */
-.img-portrait { max-width: min(520px, 100%); margin-inline: auto; }
-
-/* ---- Hiring banner ---- */
-.hiring { background: var(--bg-subtle); border-left: 3px solid var(--gold);
-  border-bottom: 1px solid var(--rule); padding: var(--s4) var(--s5); }
-.hiring p { max-width: none; font-size: 1.0625rem; }
-.hiring strong { font-weight: 600; }
-
 /* ---- Services ---- */
 .services__grid { display: grid; gap: var(--s7);
   grid-template-columns: repeat(2, 1fr); margin-top: var(--s6); }
@@ -233,11 +222,11 @@ section > * + h3 { margin-top: var(--s5); }
   column-gap: var(--s7); }
 .titled-list li.has-figure > h3,
 .titled-list li.has-figure > p { grid-column: 1; }
-.titled-list li.has-figure > picture { grid-column: 2; grid-row: 1 / span 2; }
+.titled-list li.has-figure > img { grid-column: 2; grid-row: 1 / span 2; }
 .titled-list li.has-figure img { width: 100%; }
 @media (max-width: 700px) {
   .titled-list li.has-figure { grid-template-columns: 1fr; row-gap: var(--s4); }
-  .titled-list li.has-figure > picture { grid-column: 1; grid-row: auto; }
+  .titled-list li.has-figure > img { grid-column: 1; grid-row: auto; }
   .titled-list li.has-figure img { max-width: 320px; }
 }
 

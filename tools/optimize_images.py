@@ -14,14 +14,14 @@ OUT = ROOT / "assets" / "img"
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from verify import IMG_BUDGETS  # noqa: E402  (byte budget per category, Task 1)
 
-# category -> (max_width, starting webp_quality, starting jpeg_quality)
+# category -> (max_width, starting webp_quality)
 # These are ceilings, not fixed values: process() searches downward from
 # them (quality, then width) until the encoded file fits IMG_BUDGETS.
 PROFILES = {
-    "hero": (1600, 78, 80),
-    "inline": (1200, 78, 80),
-    "news": (600, 75, 78),
-    "portrait": (600, 80, 82),
+    "hero": (1600, 78),
+    "inline": (1200, 78),
+    "news": (600, 75),
+    "portrait": (600, 80),
 }
 
 # The header lockup is displayed 119px wide; 400 covers it to 3x.
@@ -47,8 +47,6 @@ SOURCES = [
     # an earlier guess (total-station / gnss-rover / magnetometer) that had
     # all three swapped.
     ("inline", "gradiometer-survey", f"{BASE}/2024/01/IMG_1070.jpg"),
-    ("inline", "gradiometer-array", f"{BASE}/2024/07/IMG_0528-1-edited.jpg"),
-    ("inline", "total-station", f"{BASE}/2024/01/IMG_0268.jpg"),
     ("inline", "fieldwork", f"{BASE}/2023/11/IMG_9080-1.jpg"),
     ("news", "edmondson", f"{BASE}/2024/06/Image-2-3.jpg"),
     ("news", "community-grant",
@@ -144,10 +142,7 @@ def encode_under_budget(img, fmt, budget, start_q, floor=15, step=5):
     data = b""
     while True:
         buf = io.BytesIO()
-        if fmt == "WEBP":
-            img.save(buf, "WEBP", quality=q, method=6)
-        else:
-            img.save(buf, "JPEG", quality=q, optimize=True, progressive=True)
+        img.save(buf, fmt, quality=q, method=6)
         data = buf.getvalue()
         if len(data) <= budget or q <= floor:
             return data, q
@@ -155,7 +150,7 @@ def encode_under_budget(img, fmt, budget, start_q, floor=15, step=5):
 
 
 def process(category, name, url):
-    max_w, webp_q0, jpeg_q0 = PROFILES[category]
+    max_w, webp_q0 = PROFILES[category]
     budget = IMG_BUDGETS[category]
     target = OUT / category
     target.mkdir(parents=True, exist_ok=True)
@@ -166,8 +161,7 @@ def process(category, name, url):
         return False
 
     width = max_w
-    webp_data = jpg_data = None
-    webp_q = jpeg_q = None
+    webp_data = webp_q = None
     img = None
     crop = CROPS.get(name)
     for _ in range(8):
@@ -183,18 +177,15 @@ def process(category, name, url):
             height = round(img.height * width / img.width)
             img = img.resize((width, height), Image.LANCZOS)
         webp_data, webp_q = encode_under_budget(img, "WEBP", budget, webp_q0)
-        jpg_data, jpeg_q = encode_under_budget(img, "JPEG", budget, jpeg_q0)
-        if len(webp_data) <= budget and len(jpg_data) <= budget:
+        if len(webp_data) <= budget:
             break
         width = max(200, round(width * 0.85))
 
     (target / f"{name}.webp").write_bytes(webp_data)
-    (target / f"{name}.jpg").write_bytes(jpg_data)
-    over = len(webp_data) > budget or len(jpg_data) > budget
+    over = len(webp_data) > budget
     flag = "  ** OVER BUDGET **" if over else ""
     print(f"  {name}: {img.width}x{img.height}  "
-          f"webp {len(webp_data)/1024:.0f}KB(q{webp_q})  "
-          f"jpg {len(jpg_data)/1024:.0f}KB(q{jpeg_q}){flag}")
+          f"webp {len(webp_data)/1024:.0f}KB(q{webp_q}){flag}")
     return True
 
 
@@ -276,7 +267,7 @@ def process_local_inline():
     target = OUT / "inline"
     target.mkdir(parents=True, exist_ok=True)
     budget = IMG_BUDGETS["inline"]
-    max_w, webp_q0, jpeg_q0 = PROFILES["inline"]
+    max_w, webp_q0 = PROFILES["inline"]
     ok = True
     for name, filename in LOCAL_INLINE.items():
         src = SOURCE_DIR / filename
@@ -289,14 +280,11 @@ def process_local_inline():
             img = img.resize((max_w, round(img.height * max_w / img.width)),
                              Image.LANCZOS)
         webp_data, webp_q = encode_under_budget(img, "WEBP", budget, webp_q0)
-        jpg_data, jpeg_q = encode_under_budget(img, "JPEG", budget, jpeg_q0)
         (target / f"{name}.webp").write_bytes(webp_data)
-        (target / f"{name}.jpg").write_bytes(jpg_data)
-        over = len(webp_data) > budget or len(jpg_data) > budget
+        over = len(webp_data) > budget
         flag = "  ** OVER BUDGET **" if over else ""
         print(f"  {name}: {img.width}x{img.height}  "
-              f"webp {len(webp_data)/1024:.0f}KB(q{webp_q})  "
-              f"jpg {len(jpg_data)/1024:.0f}KB(q{jpeg_q}){flag}")
+              f"webp {len(webp_data)/1024:.0f}KB(q{webp_q}){flag}")
     return ok
 
 
@@ -308,7 +296,7 @@ def process_portraits():
     target = OUT / "portrait"
     target.mkdir(parents=True, exist_ok=True)
     budget = IMG_BUDGETS["portrait"]
-    _, webp_q0, jpeg_q0 = PROFILES["portrait"]
+    _, webp_q0 = PROFILES["portrait"]
     ok = True
     for name, (filename, anchor) in PORTRAITS.items():
         src = SOURCE_DIR / filename
@@ -325,14 +313,11 @@ def process_portraits():
         img = crop_to_aspect(img, 4, 5, top)
         img = img.resize((600, 750), Image.LANCZOS)
         webp_data, webp_q = encode_under_budget(img, "WEBP", budget, webp_q0)
-        jpg_data, jpeg_q = encode_under_budget(img, "JPEG", budget, jpeg_q0)
         (target / f"{name}.webp").write_bytes(webp_data)
-        (target / f"{name}.jpg").write_bytes(jpg_data)
-        over = len(webp_data) > budget or len(jpg_data) > budget
+        over = len(webp_data) > budget
         flag = "  ** OVER BUDGET **" if over else ""
         print(f"  {name}: 600x750  "
-              f"webp {len(webp_data)/1024:.0f}KB(q{webp_q})  "
-              f"jpg {len(jpg_data)/1024:.0f}KB(q{jpeg_q}){flag}")
+              f"webp {len(webp_data)/1024:.0f}KB(q{webp_q}){flag}")
     return ok
 
 

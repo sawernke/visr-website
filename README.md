@@ -45,7 +45,8 @@ about-visr/, augmented-reality-offerings/, visr-in-the-news/, visr/
                       Redirect stubs for old WordPress URLs (see below)
 
 assets/css/site.css   The one stylesheet for the whole site
-assets/img/           Site imagery, already sized and compressed.
+assets/img/           Site imagery, already sized and compressed. Photos
+                      are WebP only (one file each, a plain <img>);
                       logo/ holds two files: visr-logo.png (header)
                       and visr-wordmark.png (home-page band).
 assets/fonts/         Self-hosted web fonts (see "Fonts" below)
@@ -54,15 +55,6 @@ tools/verify.py            Checks the site before you push. Run this.
 tools/page-template.html   The master copy of the header/footer chrome
 tools/make_redirects.py    Regenerates the nine redirect stub files
 tools/optimize_images.py   Re-downloads and re-compresses source imagery
-
-styleguide.html       A reference page showing the design system in one place
-
-docs/                 The original design spec and build plan, dated
-                      2026-08-13. A historical record of how the site was
-                      built, deliberately left unedited — it describes the
-                      site as first designed, not as it stands today. Where
-                      the two disagree, this README is correct. (The spec
-                      still describes serif headings, for example.)
 ```
 
 ## How to preview the site locally
@@ -137,11 +129,12 @@ A few conventions worth knowing:
   so an `<h3>` inside a team card, news item, services column or titled-list
   entry keeps whatever spacing its own component sets.
 - An entry in a `.titled-list` can carry a photo beside its own text: give
-  the `<li>` `class="has-figure"` and put a `<picture>` inside it, after the
+  the `<li>` `class="has-figure"` and put an `<img>` inside it, after the
   `<p>`. The rules in `site.css` put the text left and the photo right in a
   200px column, and stack them on a phone. The Geophysical Survey page uses
-  this for its three instrument photos. Don't put `class="img-portrait"` on
-  those images — that class centres a standalone image and fights the grid.
+  this for its three instrument photos.
+- Photos are served as WebP alone, with a plain `<img src="….webp">` — no
+  `<picture>` wrapper or JPEG fallback. Every current browser reads WebP.
 
 ## The nav duplication warning (read this before touching the header or footer)
 
@@ -183,14 +176,6 @@ Practical workflow: edit `tools/page-template.html` first to work out the
 change, then copy the same block into each of the nine content pages and
 into `404.html`, then run `python3 tools/verify.py` to confirm all eleven
 agree.
-
-## How to remove the hiring banner
-
-The homepage currently shows a banner announcing that VISR is hiring a
-Program Manager. Once that position is filled, remove it by deleting the
-`<aside class="hiring">...</aside>` block from `index.html` — the whole
-element, from `<aside class="hiring">` to its closing `</aside>`. Save,
-run verification, and push.
 
 ## The home-page wordmark band
 
@@ -304,7 +289,7 @@ LOCAL_INLINE = {
 ```
 
 `process_local_inline()` resizes each one to the `inline` profile (1200 px
-wide, under 150 KB in both WebP and JPEG) and writes both formats into
+wide, under 150 KB as WebP) and writes it into
 `assets/img/inline/`. No cropping — these are used full-frame in an
 `.img-band`. To swap one out, drop the new original in `_source/`, point
 the entry at it, re-run the script, and update the `<img>` `alt`, `width`
