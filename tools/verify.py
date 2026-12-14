@@ -68,7 +68,7 @@ HOMEPAGE_BUDGET = 800_000
 FORBIDDEN = [
     (r"343[-.\s]?1893", "phone number"),
     (r"mailto:", "mailto: link"),
-    (r"[\w.]+@vanderbilt\.edu", "plaintext email address"),
+    (r"[\w.]+\[at\]vanderbilt\.edu", "obfuscated [at] email address"),
     (r"wp-content", "WordPress asset path"),
     (r"visrvu\.org/visr", "legacy /visr/ path"),
     (r"fonts\.googleapis\.com|fonts\.gstatic\.com|cdn\.jsdelivr\.net",
@@ -188,14 +188,14 @@ def check_natalie_scoped():
 
 
 def check_email_format():
-    """The literal obfuscated address must appear wherever contact is given."""
+    """The plain-text contact address must appear wherever contact is given."""
     for page in ("index.html", "about/index.html", "team/index.html"):
         path = ROOT / page
         if not path.is_file():
             continue
         text = path.read_text(encoding="utf-8", errors="replace")
-        if "s.wernke[at]vanderbilt.edu" not in text:
-            fail(f"{page}: missing obfuscated contact email")
+        if "s.wernke@vanderbilt.edu" not in text:
+            fail(f"{page}: missing contact email")
 
 
 def check_structure():

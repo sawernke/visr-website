@@ -93,10 +93,11 @@ A few conventions worth knowing:
   enforces this, so if you add a new section, pick the right heading level.
 - Every `<img>` needs an `alt` description and a `width`/`height`, both
   already set correctly on the existing images.
-- The contact email is never written as a real, clickable address. It
-  appears as the literal text `s.wernke[at]vanderbilt.edu` — this is
-  intentional, to keep it out of spam-harvesting bots' reach. Don't
-  "fix" it into a `mailto:` link.
+- Contact emails are written as plain text, e.g. `s.wernke@vanderbilt.edu`,
+  not as clickable `mailto:` links. (They used to be written as
+  `s.wernke[at]vanderbilt.edu` to deter spam harvesting; that was dropped
+  in favour of the normal `@` form, and `verify.py` now flags any `[at]`
+  address that creeps back in.) Don't turn them into `mailto:` links.
 - The director's name links to `https://stevenwernke.com` in exactly three
   places: the footer `Contact` block (so, every page), and on the Team page
   only, both the `Get in touch` line and the card heading. The `Get in
@@ -227,7 +228,7 @@ from the repo root. It checks, among other things:
   drifted between any of the eleven copies, `404.html` included (see
   above).
 - No forbidden content has crept in: the real phone number, a `mailto:`
-  link, a plaintext `@vanderbilt.edu` address, leftover WordPress asset
+  link, an old-style `[at]vanderbilt.edu` address, leftover WordPress asset
   paths, or a request to a third-party font/CDN service.
 - All internal links point somewhere that actually exists.
 - The nine legacy-URL redirect stubs are present and correctly configured.
@@ -719,8 +720,8 @@ TXT  v=spf1 ip4:162.241.226.124 a mx include:websitewelcome.com ~all
 confirmed this directly on 2026-08-17: it was never set up and never read.
 That is consistent with the site itself — no address at this domain appears
 anywhere on it. The published contact address is
-`s.wernke[at]vanderbilt.edu`, and `verify.py` actively fails the build if a
-`@vanderbilt.edu` address or a `mailto:` link is written in plain form.
+`s.wernke@vanderbilt.edu` (written as plain text), and `verify.py` fails the
+build if a `mailto:` link appears.
 Nothing depends on this mail routing.
 
 Because of that, **the Bluehost account can be closed outright** once the
