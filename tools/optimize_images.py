@@ -1,9 +1,9 @@
-"""Download and optimize live-site imagery. Run: python tools/optimize_images.py"""
+"""Resize and compress site imagery from local originals in _source/.
+
+Run: python tools/optimize_images.py
+"""
 import io
 import sys
-import tempfile
-import time
-import urllib.request
 from pathlib import Path
 
 from PIL import Image, ImageOps
@@ -31,39 +31,34 @@ LOGO_WIDTH = 400
 # can be enlarged in site.css without regenerating the asset.
 WORDMARK_WIDTH = 800
 
-BASE = "https://visrvu.org/wp-content/uploads"
+# Full-resolution originals live here. The folder is gitignored: it holds
+# large files that are never published. Most of the photos were first
+# taken from the old WordPress site's uploads, and the filenames below are
+# the names they had there. That site no longer exists, so if an original
+# is missing from _source/, the published copy in assets/img/ is the only
+# one left.
+SOURCE_DIR = ROOT / "_source"
 
-# (category, output basename, source URL)
+# (category, output basename, source filename under _source/)
 SOURCES = [
-    ("hero", "campus-survey", f"{BASE}/2023/11/DSF6099-1.jpg"),
-    ("inline", "field-team", f"{BASE}/2023/11/DSF5942-scaled-e1701790763135.jpg"),
-    ("inline", "gpr-cart", f"{BASE}/2024/07/IMG_0281-6-edited.jpg"),
-    # IMG_1070 and IMG_0528 both sit under "The Magnetometer" on the live
-    # page (confirmed against the live DOM, not just visually) and both
-    # depict the Bartington Grad601 fluxgate magnetic gradiometer, not a
-    # magnetometer in the standalone-sensor sense; IMG_0268 sits under
-    # "Total Stations & RTK GNSS". Named gradiometer-* (not magnetometer-*)
-    # so the filename states what the photo shows. The names below replace
-    # an earlier guess (total-station / gnss-rover / magnetometer) that had
-    # all three swapped.
-    ("inline", "gradiometer-survey", f"{BASE}/2024/01/IMG_1070.jpg"),
-    ("inline", "fieldwork", f"{BASE}/2023/11/IMG_9080-1.jpg"),
-    ("news", "edmondson", f"{BASE}/2024/06/Image-2-3.jpg"),
-    ("news", "community-grant",
-     f"{BASE}/2024/06/267282c3-dcee-4607-bbc4-9b92521821d3.jpg"),
-    ("news", "lookout-mountain",
-     f"{BASE}/2024/06/2ffcac08-0d1b-45c3-a4fd-40cdb8571404.jpg"),
-    ("news", "mud-creek", f"{BASE}/2024/06/a1.jpg"),
+    ("hero", "campus-survey", "DSF6099-1.jpg"),
+    ("inline", "field-team", "DSF5942-scaled-e1701790763135.jpg"),
+    ("inline", "gpr-cart", "IMG_0281-6-edited.jpg"),
+    ("inline", "gpr-survey", "20240502HM0250.jpg"),
+    # Shows the Bartington Grad601 fluxgate magnetic gradiometer, so it is
+    # named gradiometer-*, not magnetometer-*.
+    ("inline", "gradiometer-survey", "IMG_1070.jpg"),
+    ("inline", "fieldwork", "IMG_9080-1.jpg"),
+    ("news", "edmondson", "Image-2-3.jpg"),
+    ("news", "community-grant", "267282c3-dcee-4607-bbc4-9b92521821d3.jpg"),
+    ("news", "lookout-mountain", "2ffcac08-0d1b-45c3-a4fd-40cdb8571404.jpg"),
+    ("news", "mud-creek", "a1.jpg"),
 ]
-
-LOGO_URL = f"{BASE}/2025/02/VISR_logo_03.png"
 
 # The owner supplied the same artwork at five resolutions. The 2x file is
 # the smallest one that still covers WORDMARK_WIDTH without upscaling, so
-# it is the master. It is preferred over LOGO_URL because it is already
-# cut out against transparency and does not need the network. Lives in
-# the gitignored _source/ tree, so a fresh clone falls back to the URL.
-LOGO_MASTER = ("VISR_logo_v05_for_web/2x/VISR_logo_03@2x.png")
+# it is the master.
+LOGO_MASTER = "VISR_logo_v05_for_web/2x/VISR_logo_03@2x.png"
 
 # Some source photos are the wrong orientation for where they're used and
 # need a deliberate crop before resizing. name -> (aspect_w, aspect_h, top).
@@ -78,43 +73,6 @@ LOGO_MASTER = ("VISR_logo_v05_for_web/2x/VISR_logo_03@2x.png")
 CROPS = {
     "campus-survey": (3, 2, 200),
 }
-
-UA = {"User-Agent": "Mozilla/5.0 (VISR site migration)"}
-
-# Raw source bytes are cached to local disk (outside the repo) so that
-# tuning quality/width does not re-fetch multi-megabyte originals over
-# this network-share checkout, and so retries don't hammer the live
-# site's rate limiter.
-CACHE_DIR = Path(tempfile.gettempdir()) / "visr_optimize_images_cache"
-
-
-def download_raw(url, retries=8, backoff=6):
-    """Fetch url, retrying with backoff on transient errors (the live
-    site's rate limiting occasionally returns 403 on rapid requests)."""
-    req = urllib.request.Request(url, headers=UA)
-    last_exc = None
-    for attempt in range(retries):
-        try:
-            time.sleep(1)  # be polite; reduces rate-limit 403s
-            with urllib.request.urlopen(req, timeout=60) as resp:
-                return resp.read()
-        except Exception as exc:
-            last_exc = exc
-            if attempt < retries - 1:
-                time.sleep(backoff * (attempt + 1))
-    raise last_exc
-
-
-def fetch(url):
-    """Return raw source bytes for url, using the local cache when present."""
-    cache_path = CACHE_DIR / Path(url).name
-    if cache_path.is_file():
-        return cache_path.read_bytes()
-    raw = download_raw(url)
-    CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    cache_path.write_bytes(raw)
-    return raw
-
 
 def crop_to_aspect(img, aspect_w, aspect_h, top=0):
     """Crop img to an aspect_w:aspect_h box. If the source is taller than
@@ -149,15 +107,14 @@ def encode_under_budget(img, fmt, budget, start_q, floor=15, step=5):
         q -= step
 
 
-def process(category, name, url):
+def process(category, name, filename):
     max_w, webp_q0 = PROFILES[category]
     budget = IMG_BUDGETS[category]
     target = OUT / category
     target.mkdir(parents=True, exist_ok=True)
-    try:
-        raw = fetch(url)
-    except Exception as exc:
-        print(f"  SKIP {name}: {exc}")
+    src = SOURCE_DIR / filename
+    if not src.is_file():
+        print(f"  SKIP {name}: {src} not found")
         return False
 
     width = max_w
@@ -165,7 +122,7 @@ def process(category, name, url):
     img = None
     crop = CROPS.get(name)
     for _ in range(8):
-        img = Image.open(io.BytesIO(raw))
+        img = Image.open(src)
         # Apply the EXIF orientation (if any) to the actual pixel buffer
         # before anything else touches it — cropping or resizing an
         # un-rotated frame bakes the sideways/upside-down orientation
@@ -208,24 +165,16 @@ def _encode_logo(img, width, budget):
         width = max(120, round(width * 0.85))
 
 
-def _logo_master():
-    """The local master if the owner supplied one, else the live-site copy."""
-    local = SOURCE_DIR / LOGO_MASTER
-    if local.is_file():
-        return Image.open(local).convert("RGBA")
-    return Image.open(io.BytesIO(fetch(LOGO_URL))).convert("RGBA")
-
-
 def process_logo():
     """Emit both logo assets: the header lockup and the hero-band wordmark."""
     target = OUT / "logo"
     target.mkdir(parents=True, exist_ok=True)
     budget = IMG_BUDGETS["logo"]
-    try:
-        master = _logo_master()
-    except Exception as exc:
-        print(f"  SKIP visr-logo: {exc}")
+    src = SOURCE_DIR / LOGO_MASTER
+    if not src.is_file():
+        print(f"  SKIP visr-logo: {src} not found")
         return False
+    master = Image.open(src).convert("RGBA")
 
     for name, width in (("visr-logo", LOGO_WIDTH),
                         ("visr-wordmark", WORDMARK_WIDTH)):
@@ -236,8 +185,6 @@ def process_logo():
               f"png {len(data)/1024:.0f}KB{flag}")
     return True
 
-
-SOURCE_DIR = ROOT / "_source"
 
 # name -> (source filename, vertical crop anchor). The anchor is a fraction
 # (0.0-1.0) of the vertical slack between the source height and the 4:5
@@ -250,42 +197,6 @@ PORTRAITS = {
     "wernke": ("Wernke_Steven.jpg", 0.12),
     "zimmer-dauphinee": ("JamesHeadshot.jpg", 0.08),
 }
-
-
-# name -> source filename under _source/, for inline imagery that came from
-# the owner rather than the old WordPress site. No cropping: these are used
-# full-frame in an .img-band, so only the width is normalised.
-LOCAL_INLINE = {
-    "gpr-survey": "20240502HM0250.jpg",
-}
-
-
-def process_local_inline():
-    """Resize and encode the images in LOCAL_INLINE to the inline profile.
-    Sources live in the gitignored _source/ directory and are skipped (not
-    fatal) if absent, same as the portraits."""
-    target = OUT / "inline"
-    target.mkdir(parents=True, exist_ok=True)
-    budget = IMG_BUDGETS["inline"]
-    max_w, webp_q0 = PROFILES["inline"]
-    ok = True
-    for name, filename in LOCAL_INLINE.items():
-        src = SOURCE_DIR / filename
-        if not src.is_file():
-            print(f"  SKIP {name}: {src} not found")
-            ok = False
-            continue
-        img = ImageOps.exif_transpose(Image.open(src)).convert("RGB")
-        if img.width > max_w:
-            img = img.resize((max_w, round(img.height * max_w / img.width)),
-                             Image.LANCZOS)
-        webp_data, webp_q = encode_under_budget(img, "WEBP", budget, webp_q0)
-        (target / f"{name}.webp").write_bytes(webp_data)
-        over = len(webp_data) > budget
-        flag = "  ** OVER BUDGET **" if over else ""
-        print(f"  {name}: {img.width}x{img.height}  "
-              f"webp {len(webp_data)/1024:.0f}KB(q{webp_q}){flag}")
-    return ok
 
 
 def process_portraits():
@@ -325,9 +236,8 @@ def main():
     print("Processing imagery...")
     ok = sum(process(c, n, u) for c, n, u in SOURCES)
     ok += process_logo()
-    ok += process_local_inline()
     ok += process_portraits()
-    total = len(SOURCES) + 3
+    total = len(SOURCES) + 2
     print(f"\n{ok}/{total} images processed")
     return 0 if ok == total else 1
 

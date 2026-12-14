@@ -54,7 +54,7 @@ assets/fonts/         Self-hosted web fonts (see "Fonts" below)
 tools/verify.py            Checks the site before you push. Run this.
 tools/page-template.html   The master copy of the header/footer chrome
 tools/make_redirects.py    Regenerates the nine redirect stub files
-tools/optimize_images.py   Re-downloads and re-compresses source imagery
+tools/optimize_images.py   Resizes and compresses originals from _source/
 ```
 
 ## How to preview the site locally
@@ -243,9 +243,19 @@ it passes.
 
 ## How to re-run the asset pipeline
 
-The images on the site were downloaded from the old WordPress site,
-cropped, resized, and compressed by `tools/optimize_images.py`. You
-should only need to run this again if you're replacing or adding imagery.
+The images on the site were cropped, resized, and compressed by
+`tools/optimize_images.py` from full-resolution originals in `_source/`.
+You should only need to run this again if you're replacing or adding
+imagery.
+
+`_source/` is intentionally excluded from the repository (see
+`.gitignore`): it holds large originals that don't need to be published.
+The script reads only from that folder and never goes to the network.
+Any original that isn't there is skipped with a `SKIP … not found` line,
+and its published copy in `assets/img/` is left alone. Most photos first
+came from the old WordPress site, which no longer exists. The filenames
+in the script are the names they had there. If those originals aren't
+saved anywhere, the published WebP files are now the only copies.
 
 First, install the one dependency it needs:
 
@@ -268,35 +278,24 @@ used anywhere in this project. All image processing here goes through
 Pillow (the Python library imported by `optimize_images.py`). Never run
 `convert.exe` expecting it to touch an image file.
 
-Staff portrait photos are cropped from originals kept in `_source/`,
-which is intentionally excluded from the repository (see `.gitignore`) —
-it holds full-resolution originals that don't need to be published. If
-you're adding a new portrait, drop the source photo in `_source/`, add
-an entry to the `PORTRAITS` dict near the top of `optimize_images.py`,
-and re-run the script.
+### Adding or replacing a photo
 
-### Imagery the owner supplied
-
-Most photos on the site were pulled from the old WordPress install by the
-`SOURCES` list at the top of `optimize_images.py`. Anything the owner
-supplied instead goes through `_source/` — the same gitignored tree the
-portraits and the logo master use — and is listed in `LOCAL_INLINE`:
+Drop the original in `_source/` and add a line to the `SOURCES` list near
+the top of `optimize_images.py`:
 
 ```python
-LOCAL_INLINE = {
-    "gpr-survey": "20240502HM0250.jpg",
-}
+("inline", "gpr-survey", "20240502HM0250.jpg"),
 ```
 
-`process_local_inline()` resizes each one to the `inline` profile (1200 px
-wide, under 150 KB as WebP) and writes it into
-`assets/img/inline/`. No cropping — these are used full-frame in an
-`.img-band`. To swap one out, drop the new original in `_source/`, point
-the entry at it, re-run the script, and update the `<img>` `alt`, `width`
-and `height` on the page that uses it.
+That is (category, output name, filename in `_source/`). The category
+sets the size and byte budget: `hero` 1600 px, `inline` 1200 px, `news`
+600 px. The script writes `assets/img/<category>/<name>.webp`. A photo
+that needs a deliberate crop also gets an entry in `CROPS`. Re-run the
+script, then set the `<img>` `alt`, `width` and `height` on the page that
+uses it.
 
-A name in `LOCAL_INLINE` must not also appear in `SOURCES`, or the two will
-fight over the same output file.
+Staff portraits work the same way, but are listed in the `PORTRAITS` dict
+instead, which crops each one to 600 x 750.
 
 ### The two logo files
 
@@ -316,9 +315,8 @@ makes them cost ~16 KB and ~39 KB rather than a few KB.
 
 The master is `_source/VISR_logo_v05_for_web/2x/VISR_logo_03@2x.png`
 (1392 x 566), supplied by the owner at five resolutions. Like the
-portraits, it lives in the gitignored `_source/` tree, so a fresh clone
-without it falls back to downloading `LOGO_URL` from the old WordPress
-site. **Do not put the master pack back under `assets/img/`** — every
+portraits, it lives in the gitignored `_source/` tree; without it the
+script skips the logo. **Do not put the master pack back under `assets/img/`** — every
 file there is checked against a per-directory byte budget, and the 4x
 master alone is 444 KB.
 
